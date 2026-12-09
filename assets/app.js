@@ -1,4 +1,4 @@
-import { CATEGORIES, WHATSAPP, DELIVERY } from './menu.js?v=202611241029';
+import { CATEGORIES, WHATSAPP, DELIVERY } from './menu.js?v=202612090800';
 
 const FEES = new Map(DELIVERY.flatMap(g => g.areas));
 const feeLabel = v => v === null ? 'taxa a combinar' : v === 0 ? 'entrega grátis' : brlFee(v);
@@ -31,7 +31,7 @@ function track(ev, params) { try { if (typeof window.fbq === 'function') window.
 function trackCustom(ev, params) { try { if (typeof window.fbq === 'function') window.fbq('trackCustom', ev, params || {}); } catch {} }
 
 /* Pixel em todos os botões e links: evento "Clique" com o nome do botão e a seção */
-const SECTION_NAMES = { topo: 'Menu', 'hero-title': 'Topo', cardapio: 'Cardápio', bolos: 'Bolos', atelie: 'Ateliê', 'como-pedir': 'Como pedir', 'menu-sheet': 'Folha do cardápio', 'bag-sheet': 'Sacola' };
+const SECTION_NAMES = { topo: 'Menu', 'hero-title': 'Topo', cardapio: 'Cardápio', bolos: 'Bolos', atelie: 'Ateliê', 'como-pedir': 'Como pedir', 'menu-sheet': 'Folha do cardápio', 'bag-sheet': 'Sacola', 'natal-sheet': 'Encomendas de Natal' };
 function sectionOf(el) {
   if (el.closest('[data-gate]')) return 'Entrada';
   if (el.closest('.footer')) return 'Rodapé';
@@ -443,6 +443,7 @@ function toast(msg) {
 /* ---------------- routing (back button closes the sheet) ---------------- */
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'natal') { location.href = 'natal.html'; return; }
   if (h.startsWith('c/')) { let [, id, line] = h.split('/'); if (id === 'bolos') id = line === 'decorado' ? 'bolo-chantininho' : 'bolo-acetato'; if (BY_ID[id]) { openCat(id, line); return; } }
   if (h === 'sacola') { openBag(); return; }
   if (sheet.open || bagSheet.open) closeSheets();
@@ -550,7 +551,8 @@ function closeGate(then) {
 }
 if (document.documentElement.classList.contains('show-gate')) setTimeout(() => $('[data-gate-order]')?.focus({ preventScroll: true }), 50);
 gate.addEventListener('click', e => {
-  if (e.target.closest('[data-gate-order]')) { trackCustom('EntradaMontarPedido'); closeGate(() => $('#cardapio').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' })); }
+  if (e.target.closest('[data-gate-natal]')) { trackCustom('EntradaEncomendasNatal'); }
+  else if (e.target.closest('[data-gate-order]')) { trackCustom('EntradaMontarPedido'); closeGate(() => $('#cardapio').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' })); }
   else if (e.target.closest('[data-gate-talk]')) closeGate();
 });
 

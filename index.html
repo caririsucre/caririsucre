@@ -20,10 +20,10 @@
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preload" href="assets/fonts/gloock-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
-<script>try{if(!sessionStorage.getItem('cs-gate')&&!/^#(c\/|sacola)/.test(location.hash))document.documentElement.classList.add('show-gate')}catch(e){}</script>
+<script>try{if(!sessionStorage.getItem('cs-gate')&&!/^#(c\/|sacola|natal)/.test(location.hash))document.documentElement.classList.add('show-gate')}catch(e){}</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
 <link rel="modulepreload" href="assets/moments/moments.js"><link rel="modulepreload" href="assets/moments/lib.js">
-<link rel="stylesheet" href="assets/styles.css?v=202611241029">
+<link rel="stylesheet" href="assets/styles.css?v=202612090815">
 <!-- Meta Pixel (mantido do site anterior) -->
 <script>
 !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
@@ -45,6 +45,16 @@ fbq.disablePushState=true;fbq('init','9850103268427591');fbq('track','PageView')
     <h2 id="gate-title" class="gate__title">Bem-vindo à Cariri Sucré</h2>
     <p class="gate__lede">Doces finos e bolos por encomenda em Juazeiro do Norte. Como podemos ajudar?</p>
     <div class="gate__actions">
+      <a class="btn btn--natal btn--lg" href="natal.html" data-gate-natal>
+        <span class="btn--natal__sheen" aria-hidden="true"></span>
+        <span class="btn--natal__content">
+          <svg class="natal-star natal-star--1" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 14.7 9.3 22.5 12l-7.8 2.7L12 22.5l-2.7-7.8L1.5 12l7.8-2.7Z"/></svg>
+          <span>Encomendas de Natal</span>
+          <span class="natal-pill">Colombas</span>
+          <svg class="natal-star natal-star--2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 14.7 9.3 22.5 12l-7.8 2.7L12 22.5l-2.7-7.8L1.5 12l7.8-2.7Z"/></svg>
+          <svg class="arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h8"/><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>
+        </span>
+      </a>
       <button class="btn btn--milk btn--lg" type="button" data-gate-order>Montar meu pedido
         <svg class="arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h8"/><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button>
       <a class="btn btn--line btn--lg" href="https://wa.me/5588999620935?text=Ol%C3%A1%2C%20Cariri%20Sucr%C3%A9!%20Quero%20falar%20com%20uma%20atendente." target="_blank" rel="noopener" data-gate-talk>
@@ -59,6 +69,7 @@ fbq.disablePushState=true;fbq('init','9850103268427591');fbq('track','PageView')
       <img src="assets/logo.png" width="360" height="360" alt="Cariri Sucré">
     </a>
     <nav class="nav__links" aria-label="Seções">
+      <a href="natal.html" class="nav__natal">✦ Natal</a>
       <a href="#cardapio">Cardápio</a>
       <a href="#atelie">Ateliê</a>
       <a href="#como-pedir">Como pedir</a>
@@ -78,6 +89,15 @@ fbq.disablePushState=true;fbq('init','9850103268427591');fbq('track','PageView')
         <h1 id="hero-title">Doces finos e bolos por encomenda em Juazeiro do Norte</h1>
         <p class="hero__lede">Docinhos a partir de R$ 1,40, flores de açúcar esculpidas à mão e bolos para a sua festa. Pedido mínimo de 50 docinhos, com 48 horas de antecedência.</p>
         <div class="hero__actions">
+          <a class="btn btn--natal btn--lg" href="natal.html">
+            <span class="btn--natal__sheen" aria-hidden="true"></span>
+            <span class="btn--natal__content">
+              <svg class="natal-star natal-star--1" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 14.7 9.3 22.5 12l-7.8 2.7L12 22.5l-2.7-7.8L1.5 12l7.8-2.7Z"/></svg>
+              <span>Encomendas de Natal</span>
+              <svg class="natal-star natal-star--2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 14.7 9.3 22.5 12l-7.8 2.7L12 22.5l-2.7-7.8L1.5 12l7.8-2.7Z"/></svg>
+              <svg class="arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h8"/><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>
+            </span>
+          </a>
           <a class="btn btn--milk btn--lg" href="#cardapio">Montar meu pedido
             <svg class="arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h8"/><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>
           </a>
@@ -218,7 +238,7 @@ fbq.disablePushState=true;fbq('init','9850103268427591');fbq('track','PageView')
 
 <div class="toast" data-toast role="status" aria-live="polite"></div>
 
-<script type="module" src="assets/app.js?v=202611241029"></script>
+<script type="module" src="assets/app.js?v=202612090815"></script>
 <script type="module" src="assets/moments/moments.js"></script>
 </body>
 </html>

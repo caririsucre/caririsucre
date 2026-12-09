@@ -40,7 +40,7 @@
       ]
     },
     {
-      "source": "/assets/(img|bolos|doces|video)/(.*)",
+      "source": "/assets/(img|bolos|doces|video|natal)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -58,7 +58,7 @@
       ]
     },
     {
-      "source": "/",
+      "source": "/(natal|natal\\.html)?",
       "headers": [
         {
           "key": "Cache-Control",
