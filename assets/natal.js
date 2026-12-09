@@ -1,8 +1,52 @@
-import { WHATSAPP } from './menu.js?v=202612090815';
+import { WHATSAPP, DELIVERY } from './menu.js?v=202612091215';
 
 const $ = (s, r = document) => r.querySelector(s);
 const brl = n => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+const AREA_ALIASES = {
+  'pio 12': 'Pio XII',
+  'pio12': 'Pio XII',
+  'leandro bezerra': 'Leandro Bezerra de Menezes',
+  'cajuina': 'Cajuína São Geraldo',
+  'jose geraldo': 'José Geraldo da Cruz',
+  'monsenhor murilo': 'Monsenhor Francisco Murilo de Sá Barreto',
+  'murilo': 'Monsenhor Francisco Murilo de Sá Barreto',
+  'carlos alberto': 'Prefeito Carlos Alberto da Cruz',
+  'maria geli': 'Professora Maria Geli Sá Barreto',
+};
+
+const DELIVERY_AREAS = DELIVERY.flatMap(g =>
+  g.areas.map(([name, fee]) => ({ name, fee, group: g.group, norm: norm(name) }))
+);
+
+function findArea(raw) {
+  const q = norm(raw);
+  if (!q) return null;
+  const aliasTarget = AREA_ALIASES[q];
+  if (aliasTarget) return DELIVERY_AREAS.find(a => a.name === aliasTarget) || null;
+  return DELIVERY_AREAS.find(a => a.norm === q) || null;
+}
+
+function filterAreas(raw) {
+  const q = norm(raw);
+  if (!q) return DELIVERY_AREAS;
+  const aliasTarget = AREA_ALIASES[q];
+  const starts = [];
+  const includes = [];
+  for (const a of DELIVERY_AREAS) {
+    if (aliasTarget && a.name === aliasTarget) { starts.unshift(a); continue; }
+    if (a.norm.startsWith(q)) starts.push(a);
+    else if (a.norm.includes(q)) includes.push(a);
+  }
+  return [...starts, ...includes];
+}
+
+function feeLabel(fee) {
+  if (fee === null || fee === undefined) return 'taxa a combinar';
+  return fee === 0 ? 'Grátis' : brl(fee);
+}
 
 function track(ev, params) { try { if (typeof window.fbq === 'function') window.fbq('track', ev, params || {}); } catch {} }
 function trackCustom(ev, params) { try { if (typeof window.fbq === 'function') window.fbq('trackCustom', ev, params || {}); } catch {} }
@@ -64,13 +108,37 @@ const state = {
   calYear: new Date().getFullYear(),
   calMonth: new Date().getMonth(),
   dateIso: '',
+  modo: 'Entrega',
   rua: '',
   numero: '',
   bairro: '',
+  comboOpen: false,
+  comboIdx: -1,
 };
 
+function getDeliveryInfo() {
+  if (state.modo !== 'Entrega') {
+    return { isDelivery: false, area: null, fee: 0, known: true, typed: '' };
+  }
+  const typed = state.bairro.trim();
+  const match = findArea(typed);
+  if (match) {
+    const known = match.fee !== null && match.fee !== undefined;
+    return { isDelivery: true, area: match.name, fee: known ? match.fee : 0, known, typed, matched: true };
+  }
+  return { isDelivery: true, area: typed || null, fee: 0, known: false, typed, matched: false };
+}
+
+function getOrderTotals() {
+  const subtotal = NATAL_PRICE * state.qty;
+  const delivery = getDeliveryInfo();
+  const total = subtotal + (delivery.isDelivery && delivery.known ? delivery.fee : 0);
+  return { subtotal, total, delivery };
+}
+
 function buildCalendarHtml() {
-  const { calYear: year, calMonth: month, dateIso: selectedIso } = state;
+  const { calYear: year, calMonth: month, dateIso: selectedIso, modo } = state;
+  const dateKind = modo === 'Retirada' ? 'retirada' : 'entrega';
   const first = new Date(year, month, 1);
   const startDow = first.getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -100,14 +168,14 @@ function buildCalendarHtml() {
     </div>
     <div class="cal__wdays" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
     <div class="cal__days">${cells}</div>
-    <div class="cal__chosen${selectedIso ? '' : ' cal__chosen--empty'}">${selectedIso ? `Data de entrega selecionada: ${esc(fmtDate(selectedIso))}` : 'Toque em um dia do calendário para escolher a data de entrega'}</div>
+    <div class="cal__chosen${selectedIso ? '' : ' cal__chosen--empty'}">${selectedIso ? `Data de ${dateKind} selecionada: ${esc(fmtDate(selectedIso))}` : `Toque em um dia do calendário para escolher a data de ${dateKind}`}</div>
   </div>`;
 }
 
 function isReady() {
+  if (!state.selectedId || !state.dateIso) return false;
+  if (state.modo === 'Retirada') return true;
   return Boolean(
-    state.selectedId &&
-    state.dateIso &&
     state.rua.trim() &&
     state.numero.trim() &&
     state.bairro.trim()
@@ -117,41 +185,189 @@ function isReady() {
 function buildWaUrl() {
   const c = byId(state.selectedId);
   if (!c) return '#';
-  const total = NATAL_PRICE * state.qty;
+  const { subtotal, total, delivery } = getOrderTotals();
   const lines = [
     'Olá, Cariri Sucré! 🎄 Quero fazer uma *Encomenda de Natal*:',
     '',
     `*Colomba de Sobremesa:* ${c.name}`,
     `• Quantidade: ${state.qty} unidade${state.qty > 1 ? 's' : ''}`,
     `• Peso / Rendimento: ${NATAL_WEIGHT} (${NATAL_SERVINGS})`,
-    `• Valor: ${brl(total)}`,
-    '',
-    `*Data de entrega:* ${fmtDate(state.dateIso)}`,
-    `*Endereço:* ${state.rua.trim()}, nº ${state.numero.trim()} — Bairro ${state.bairro.trim()}`,
   ];
+
+  if (delivery.isDelivery) {
+    lines.push(`• Subtotal: ${brl(subtotal)}`);
+    const feeTxt = delivery.known
+      ? (delivery.fee === 0 ? 'Grátis' : brl(delivery.fee))
+      : 'taxa a combinar';
+    lines.push(`• Entrega (${delivery.area}): ${feeTxt}`);
+    lines.push(`• *Total: ${brl(total)}${delivery.known ? '' : ' + entrega'}*`);
+    lines.push('');
+    lines.push(`*Data de entrega:* ${fmtDate(state.dateIso)}`);
+    lines.push(`*Endereço:* ${state.rua.trim()}, nº ${state.numero.trim()} — Bairro ${delivery.area}`);
+  } else {
+    lines.push(`• *Total: ${brl(subtotal)}*`);
+    lines.push('');
+    lines.push('*Recebimento:* Retirada na loja (Juazeiro do Norte)');
+    lines.push(`*Data de retirada:* ${fmtDate(state.dateIso)}`);
+  }
+
   return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+function renderPill() {
+  const el = $('[data-natal-pill]');
+  if (!el) return;
+  if (isReady()) {
+    el.textContent = 'Tudo pronto · Envie no WhatsApp';
+    el.classList.add('is-ready');
+    return;
+  }
+  el.classList.remove('is-ready');
+  if (state.modo === 'Retirada') {
+    el.textContent = 'Sabor escolhido · Falta escolher a data';
+  } else if (!state.dateIso) {
+    el.textContent = 'Sabor escolhido · Falta data e endereço';
+  } else {
+    el.textContent = 'Data escolhida · Falta endereço';
+  }
+}
+
+function renderSummary() {
+  const box = $('[data-natal-summary]');
+  if (!box) return;
+  const { subtotal, total, delivery } = getOrderTotals();
+  let deliveryRow = '';
+  if (!delivery.isDelivery) {
+    deliveryRow = `<div class="summary-card__line"><span>Retirada na loja</span><span class="is-free">Grátis</span></div>`;
+  } else if (!delivery.typed) {
+    deliveryRow = `<div class="summary-card__line"><span>Entrega</span><span class="is-muted">digite o bairro</span></div>`;
+  } else if (delivery.known) {
+    deliveryRow = `<div class="summary-card__line"><span>Entrega (${esc(delivery.area)})</span><span class="${delivery.fee === 0 ? 'is-free' : ''}">${delivery.fee === 0 ? 'Grátis' : brl(delivery.fee)}</span></div>`;
+  } else {
+    deliveryRow = `<div class="summary-card__line"><span>Entrega (${esc(delivery.area)})</span><span class="is-muted">a combinar</span></div>`;
+  }
+
+  const totalLabel = delivery.isDelivery && !delivery.known ? 'Total sem entrega' : 'Valor total';
+  box.innerHTML = `
+    <div class="summary-card__breakdown">
+      <div class="summary-card__line"><span>${state.qty} × Colomba</span><span>${brl(subtotal)}</span></div>
+      ${deliveryRow}
+    </div>
+    <div class="summary-card__qty-row">
+      <div>
+        <span class="summary-card__total-label">${totalLabel}</span>
+        <div class="summary-card__total" data-natal-total>${brl(total)}</div>
+      </div>
+      <div class="stepper" role="group" aria-label="Quantidade de Colombas">
+        <button type="button" data-qty="-1" aria-label="Diminuir quantidade">${ICON.minus}</button>
+        <output aria-live="polite" data-qty-val>${state.qty}</output>
+        <button type="button" data-qty="1" aria-label="Aumentar quantidade">${ICON.plus}</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderBairroFee() {
+  const slot = $('[data-bairro-fee]');
+  if (!slot) return;
+  const d = getDeliveryInfo();
+  if (!d.isDelivery || !d.typed) {
+    slot.innerHTML = '';
+    return;
+  }
+  if (d.matched && d.known) {
+    slot.innerHTML = d.fee === 0
+      ? `<p class="fee-chip fee-chip--ok">✓ Entrega grátis para <b>${esc(d.area)}</b></p>`
+      : `<p class="fee-chip fee-chip--ok">✓ Taxa de entrega para <b>${esc(d.area)}</b>: <b>${brl(d.fee)}</b></p>`;
+  } else {
+    slot.innerHTML = `<p class="fee-chip fee-chip--warn">Bairro fora da lista automática — taxa de entrega a combinar no WhatsApp.</p>`;
+  }
+}
+
+function renderBairroList() {
+  const list = $('[data-bairro-list]');
+  const input = $('#natal-bairro');
+  if (!list || !input) return;
+  if (!state.comboOpen || state.modo !== 'Entrega') {
+    list.hidden = true;
+    list.innerHTML = '';
+    input.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  const matches = filterAreas(state.bairro);
+  if (!matches.length) {
+    list.innerHTML = `<div class="combo__empty">Bairro não encontrado na lista. Você pode continuar digitando e combinaremos a taxa no WhatsApp.</div>`;
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    state.comboIdx = -1;
+    return;
+  }
+  if (state.comboIdx >= matches.length) state.comboIdx = matches.length - 1;
+  let lastGroup = '';
+  let html = '';
+  const showGroups = !norm(state.bairro);
+  matches.forEach((a, i) => {
+    if (showGroups && a.group !== lastGroup) {
+      lastGroup = a.group;
+      html += `<div class="combo__group">${esc(a.group)}</div>`;
+    }
+    const active = i === state.comboIdx ? ' is-active' : '';
+    const freeCls = a.fee === 0 ? ' is-free' : '';
+    html += `<button type="button" class="combo__opt${active}" role="option" aria-selected="${i === state.comboIdx ? 'true' : 'false'}" data-pick-area="${esc(a.name)}">
+      <span>${esc(a.name)}</span>
+      <span class="combo__fee${freeCls}">${esc(feeLabel(a.fee))}</span>
+    </button>`;
+  });
+  list.innerHTML = html;
+  list.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
 }
 
 function renderCta() {
   const slot = $('[data-natal-cta]');
   if (!slot) return;
+  renderPill();
   if (isReady()) {
-    const total = NATAL_PRICE * state.qty;
+    const { total, delivery } = getOrderTotals();
+    const totalSuffix = delivery.isDelivery && !delivery.known ? `${brl(total)} + entrega` : brl(total);
     slot.innerHTML = `<div class="natal-wa-wrap">
       <a class="btn btn--wa" href="${buildWaUrl()}" target="_blank" rel="noopener" data-natal-send>
         ${ICON.wa}
-        <span>Enviar encomenda no WhatsApp · ${brl(total)}</span>
+        <span>Enviar encomenda no WhatsApp · ${totalSuffix}</span>
       </a>
       <p class="natal-wa-note">Suas informações já vão preenchidas direto para o WhatsApp da Cariri Sucré.</p>
     </div>`;
   } else {
     const missing = [];
-    if (!state.dateIso) missing.push('data de entrega');
-    if (!state.rua.trim()) missing.push('nome da rua');
-    if (!state.numero.trim()) missing.push('número');
-    if (!state.bairro.trim()) missing.push('bairro');
+    if (!state.dateIso) missing.push(state.modo === 'Retirada' ? 'data de retirada' : 'data de entrega');
+    if (state.modo === 'Entrega') {
+      if (!state.bairro.trim()) missing.push('bairro');
+      if (!state.rua.trim()) missing.push('nome da rua');
+      if (!state.numero.trim()) missing.push('número');
+    }
     slot.innerHTML = `<p class="natal-pending">Preencha <b>${esc(missing.join(', '))}</b> acima para liberar o botão do WhatsApp.</p>`;
   }
+}
+
+function syncDeliveryModeUi() {
+  const isDelivery = state.modo === 'Entrega';
+  const step1Title = $('[data-step1-title]');
+  if (step1Title) step1Title.textContent = isDelivery ? 'Escolha a data de entrega' : 'Escolha a data de retirada';
+  const calBox = $('[data-natal-cal]');
+  if (calBox) calBox.innerHTML = buildCalendarHtml();
+  const addrBox = $('[data-natal-addr]');
+  const pickupBox = $('[data-natal-pickup]');
+  if (addrBox) addrBox.hidden = !isDelivery;
+  if (pickupBox) pickupBox.hidden = isDelivery;
+  if (!isDelivery) {
+    state.comboOpen = false;
+    state.comboIdx = -1;
+    renderBairroList();
+  } else {
+    renderBairroFee();
+  }
+  renderSummary();
+  renderCta();
 }
 
 function render() {
@@ -165,7 +381,7 @@ function render() {
           <div>
             <span class="natal-kicker">✦ Edição Especial de Natal · Cariri Sucré</span>
             <h1>Colombas de Sobremesa</h1>
-            <p class="natal-hero__sub">Escolha o sabor da sua Colomba artesanal para a ceia. Toque no sabor desejado para agendar a entrega.</p>
+            <p class="natal-hero__sub">Escolha o sabor da sua Colomba artesanal para a ceia. Toque no sabor desejado para agendar a entrega ou retirada.</p>
           </div>
           <div class="natal-specs" aria-label="Informações das Colombas">
             <span class="natal-spec"><b>${brl(NATAL_PRICE)}</b> cada</span>
@@ -201,13 +417,13 @@ function render() {
     return;
   }
 
-  const total = NATAL_PRICE * state.qty;
+  const isDelivery = state.modo === 'Entrega';
   app.innerHTML = `
     <section class="order-section">
       <div class="natal-wrap">
         <div class="order-topbar">
           <button class="order-back" type="button" data-back-list>${ICON.back}<span>Ver todos os sabores</span></button>
-          <span class="order-steps-pill">Sabor escolhido · Falta data e endereço</span>
+          <span class="order-steps-pill" data-natal-pill></span>
         </div>
 
         <div class="order-layout">
@@ -220,29 +436,49 @@ function render() {
               <h1 class="summary-card__name">${esc(sel.name)}</h1>
               <p class="summary-card__desc">${esc(sel.desc)}</p>
               <span class="summary-card__specs">${NATAL_WEIGHT} · Serve ${NATAL_SERVINGS}</span>
-              <div class="summary-card__qty-row">
-                <div>
-                  <span class="summary-card__total-label">Valor total</span>
-                  <div class="summary-card__total" data-natal-total>${brl(total)}</div>
-                </div>
-                <div class="stepper" role="group" aria-label="Quantidade de Colombas">
-                  <button type="button" data-qty="-1" aria-label="Diminuir quantidade">${ICON.minus}</button>
-                  <output aria-live="polite" data-qty-val>${state.qty}</output>
-                  <button type="button" data-qty="1" aria-label="Aumentar quantidade">${ICON.plus}</button>
-                </div>
-              </div>
+              <div data-natal-summary></div>
             </div>
           </aside>
 
           <div class="order-form-col">
             <div class="step-card">
-              <div class="step-card__head"><span class="step-card__num">1</span><h2>Escolha a data de entrega</h2></div>
+              <div class="step-card__head"><span class="step-card__num">1</span><h2 data-step1-title>${isDelivery ? 'Escolha a data de entrega' : 'Escolha a data de retirada'}</h2></div>
               <div data-natal-cal>${buildCalendarHtml()}</div>
             </div>
 
             <div class="step-card">
-              <div class="step-card__head"><span class="step-card__num">2</span><h2>Endereço de entrega</h2></div>
-              <div class="addr-grid">
+              <div class="step-card__head"><span class="step-card__num">2</span><h2>Como vai receber</h2></div>
+              <div class="seg" role="radiogroup" aria-label="Forma de recebimento">
+                <label><input type="radio" name="natal-modo" value="Entrega"${isDelivery ? ' checked' : ''}>Entrega</label>
+                <label><input type="radio" name="natal-modo" value="Retirada"${!isDelivery ? ' checked' : ''}>Retirar na loja</label>
+              </div>
+
+              <div class="pickup-note" data-natal-pickup${isDelivery ? ' hidden' : ''}>
+                <strong>Retirada na loja · Grátis</strong>
+                <p>Você retira sua Colomba na loja, em Juazeiro do Norte, sem precisar informar endereço. O horário é confirmado pelo WhatsApp.</p>
+              </div>
+
+              <div class="addr-grid" data-natal-addr${!isDelivery ? ' hidden' : ''}>
+                <div class="field">
+                  <label for="natal-bairro">Bairro ou cidade *</label>
+                  <div class="combo">
+                    <input
+                      id="natal-bairro"
+                      name="bairro"
+                      type="text"
+                      autocomplete="off"
+                      role="combobox"
+                      aria-autocomplete="list"
+                      aria-expanded="false"
+                      aria-controls="natal-bairro-list"
+                      placeholder="Digite seu bairro (ex.: Lagoa Seca, Triângulo, Centro...)"
+                      value="${esc(state.bairro)}"
+                      required
+                    >
+                    <div class="combo__list" id="natal-bairro-list" role="listbox" data-bairro-list hidden></div>
+                  </div>
+                  <div data-bairro-fee></div>
+                </div>
                 <div class="addr-row">
                   <div class="field">
                     <label for="natal-rua">Nome da rua *</label>
@@ -253,10 +489,6 @@ function render() {
                     <input id="natal-num" name="numero" type="text" placeholder="Ex.: 245" value="${esc(state.numero)}" required>
                   </div>
                 </div>
-                <div class="field">
-                  <label for="natal-bairro">Bairro *</label>
-                  <input id="natal-bairro" name="bairro" type="text" placeholder="Ex.: Lagoa Seca, Triângulo, Centro..." value="${esc(state.bairro)}" required>
-                </div>
               </div>
             </div>
 
@@ -266,6 +498,20 @@ function render() {
       </div>
     </section>
   `;
+  renderSummary();
+  renderBairroFee();
+  renderCta();
+}
+
+function selectArea(name) {
+  state.bairro = name;
+  state.comboOpen = false;
+  state.comboIdx = -1;
+  const input = $('#natal-bairro');
+  if (input) input.value = name;
+  renderBairroList();
+  renderBairroFee();
+  renderSummary();
   renderCta();
 }
 
@@ -274,6 +520,8 @@ function selectColomba(id, pushUrl = true) {
   if (!c) return;
   state.selectedId = c.id;
   state.qty = 1;
+  state.comboOpen = false;
+  state.comboIdx = -1;
   track('AddToCart', { content_name: `Colomba ${c.name}`, content_category: 'Natal', content_ids: [c.id], content_type: 'product', value: NATAL_PRICE, currency: 'BRL', num_items: 1 });
   if (pushUrl) {
     const url = new URL(location.href);
@@ -286,6 +534,8 @@ function selectColomba(id, pushUrl = true) {
 
 function showList(pushUrl = true) {
   state.selectedId = null;
+  state.comboOpen = false;
+  state.comboIdx = -1;
   if (pushUrl) {
     const url = new URL(location.href);
     url.searchParams.delete('sabor');
@@ -295,7 +545,25 @@ function showList(pushUrl = true) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+document.addEventListener('mousedown', e => {
+  if (e.target.closest('.combo__list')) e.preventDefault();
+});
+
+document.addEventListener('pointerdown', e => {
+  if (state.comboOpen && !e.target.closest('.combo')) {
+    state.comboOpen = false;
+    state.comboIdx = -1;
+    renderBairroList();
+  }
+});
+
 document.addEventListener('click', e => {
+  const areaOpt = e.target.closest('[data-pick-area]');
+  if (areaOpt) {
+    selectArea(areaOpt.dataset.pickArea);
+    return;
+  }
+
   const backSite = e.target.closest('[data-back-site]');
   if (backSite) {
     try { sessionStorage.setItem('cs-gate', '1'); } catch {}
@@ -317,10 +585,7 @@ document.addEventListener('click', e => {
   }
   if (btn.matches('[data-qty]')) {
     state.qty = Math.max(1, Math.min(20, state.qty + Number(btn.dataset.qty)));
-    const qOut = $('[data-qty-val]');
-    const tot = $('[data-natal-total]');
-    if (qOut) qOut.textContent = state.qty;
-    if (tot) tot.textContent = brl(NATAL_PRICE * state.qty);
+    renderSummary();
     renderCta();
     return;
   }
@@ -344,21 +609,81 @@ document.addEventListener('click', e => {
   }
   if (btn.matches('[data-natal-send]')) {
     const c = byId(state.selectedId);
-    const val = NATAL_PRICE * state.qty;
-    track('Schedule', { value: val, currency: 'BRL', scheduled_date: state.dateIso, delivery_mode: 'Entrega' });
-    track('Lead', { content_name: `Encomenda Natal - Colomba ${c ? c.name : ''}`, value: val, currency: 'BRL' });
-    track('Purchase', { value: val, currency: 'BRL', content_type: 'product', num_items: state.qty });
-    trackCustom('EncomendaNatalWhatsApp', { sabor: c ? c.name : '', qtd: state.qty, value: val, data: state.dateIso, bairro: state.bairro.trim() });
+    const { total, delivery } = getOrderTotals();
+    track('Schedule', { value: total, currency: 'BRL', scheduled_date: state.dateIso, delivery_mode: state.modo });
+    track('Lead', { content_name: `Encomenda Natal - Colomba ${c ? c.name : ''}`, value: total, currency: 'BRL' });
+    track('Purchase', { value: total, currency: 'BRL', content_type: 'product', num_items: state.qty });
+    trackCustom('EncomendaNatalWhatsApp', {
+      sabor: c ? c.name : '',
+      qtd: state.qty,
+      value: total,
+      data: state.dateIso,
+      modo: state.modo,
+      bairro: delivery.isDelivery ? delivery.area : undefined,
+      taxa_entrega: delivery.isDelivery && delivery.known ? delivery.fee : undefined,
+    });
+  }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.name === 'natal-modo') {
+    state.modo = e.target.value;
+    syncDeliveryModeUi();
+  }
+});
+
+document.addEventListener('focusin', e => {
+  if (e.target.id === 'natal-bairro') {
+    state.comboOpen = true;
+    state.comboIdx = -1;
+    renderBairroList();
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'natal-bairro') return;
+  const matches = filterAreas(state.bairro);
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    state.comboOpen = true;
+    if (matches.length) state.comboIdx = (state.comboIdx + 1) % matches.length;
+    renderBairroList();
+    $('.combo__opt.is-active')?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (matches.length) state.comboIdx = state.comboIdx <= 0 ? matches.length - 1 : state.comboIdx - 1;
+    renderBairroList();
+    $('.combo__opt.is-active')?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter' && state.comboOpen) {
+    const chosen = state.comboIdx >= 0 ? matches[state.comboIdx] : (matches.length === 1 ? matches[0] : null);
+    if (chosen) {
+      e.preventDefault();
+      selectArea(chosen.name);
+    }
+  } else if (e.key === 'Escape') {
+    state.comboOpen = false;
+    state.comboIdx = -1;
+    renderBairroList();
   }
 });
 
 document.addEventListener('input', e => {
   const el = e.target;
-  if (el.id === 'natal-rua') state.rua = el.value;
-  else if (el.id === 'natal-num') state.numero = el.value;
-  else if (el.id === 'natal-bairro') state.bairro = el.value;
-  else return;
-  renderCta();
+  if (el.id === 'natal-rua') {
+    state.rua = el.value;
+    renderCta();
+  } else if (el.id === 'natal-num') {
+    state.numero = el.value;
+    renderCta();
+  } else if (el.id === 'natal-bairro') {
+    state.bairro = el.value;
+    state.comboOpen = true;
+    state.comboIdx = -1;
+    renderBairroList();
+    renderBairroFee();
+    renderSummary();
+    renderCta();
+  }
 });
 
 window.addEventListener('popstate', () => {
